@@ -1,0 +1,724 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{subcaption}
+\usepackage{tikz}
+\usepackage{float}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{Spatio-Temporal Reconstruction of MODIS Land Surface Temperature over Hyderabad Using Convolutional LSTM}
+
+% ====================================================
+% 4 authors in a single row — uses a manual tabular so
+% IEEEtran does not auto-break into 2x2 grid.
+% ====================================================
+\author{%
+\IEEEauthorblockN{%
+\begin{tabular}{c@{\hskip 5em}c@{\hskip 3em}c@{\hskip 4em}c}
+Pratapani Sai Nishant & Sai Akhil Nistala & Uppucharla Venkata Rohith & Shruti Upadhyaya
+\end{tabular}}
+\IEEEauthorblockA{%
+\begin{tabular}{c@{\hskip 3em}c@{\hskip 3em}c@{\hskip 3em}c}
+\textit{Dept. of Civil Engineering} & \textit{Dept. of Civil Engineering} & \textit{Dept. of Civil Engineering} & \textit{Dept. of Civil Engineering} \\
+\textit{IIT Hyderabad} & \textit{IIT Hyderabad} & \textit{IIT Hyderabad} & \textit{IIT Hyderabad} \\
+Hyderabad, India & Hyderabad, India & Hyderabad, India & Hyderabad, India \\
+ce23btech11041@iith.ac.in & ce23btech11035@iith.ac.in & ce24resch11001@iith.ac.in & shrutiau@ce.iith.ac.in
+\end{tabular}}
+}
+
+\maketitle
+
+% -------------------
+\begin{abstract}
+% -------------------
+Daily MODIS Land Surface Temperature (LST) records over the Hyderabad
+region are persistently degraded by cloud cover, sensor malfunctions
+and orbital downtime, with mean annual missingness exceeding 52\% and
+daily rates reaching 100\% during monsoon months.
+Classical gap-filling methods - temporal mean substitution, spatial
+interpolation, and ridge regression - fail to jointly model
+spatio-temporal thermal dynamics under persistent multi-day streaks
+and full-scene gaps.
+We propose an enhanced Convolutional Long Short-Term Memory
+(ConvLSTM) architecture that integrates auxiliary geophysical
+features (NDVI, NDBI, DEM, Day-of-Year), residual connections, a
+masked MSE + SSIM loss, and a curriculum gap-injection strategy.
+The lightweight model ($\approx$195K parameters, CPU-trainable)
+achieves a 35.7\% RMSE reduction over the best classical baseline
+on the held-out 2017 real-gap test set, while preserving spatial
+structure (SSIM = 0.912 on that test set) and temporal
+coherence (Pearson $r >$ 0.94, reaching 0.960 on the real-gap
+test) across all evaluated gap densities.
+\end{abstract}
+
+\begin{IEEEkeywords}
+ConvLSTM, MODIS, land surface temperature, gap filling,
+spatio-temporal reconstruction, remote sensing
+\end{IEEEkeywords}
+
+% -------------------
+\section{Introduction}
+% -------------------
+Land Surface Temperature (LST) is a fundamental geophysical variable
+used in climate monitoring, urban heat island (UHI) analysis, drought
+assessment, and ecosystem modeling.
+Continuous, gap-free LST observations are essential for these
+applications, yet satellite-derived LST records are frequently
+interrupted by cloud cover, sensor malfunctions, and orbital gaps.
+The Moderate Resolution Imaging Spectroradiometer (MODIS) sensor
+aboard NASA's Terra satellite (product MOD11A1.061~\cite{wan2021})
+provides daily LST at 1\,km resolution, forming one of the most
+comprehensive long-term thermal records globally, but remains
+susceptible to such data gaps across all climate regions.
+An exploratory analysis of the 2001--2020 daily archive over a
+1$^\circ$$\times$1$^\circ$ Hyderabad window (109$\times$114 pixels,
+9{,}131 daily frames) reveals a mean missingness of 52.3\%, with daily
+rates reaching 100\% during monsoon months
+(June--September)~\cite{vinay2022}.
+Such severe unavailability undermines reliable spatio-temporal
+analysis and downstream climate applications including UHI
+characterization, evapotranspiration estimation, and heat-stress
+forecasting.
+
+
+\subsection{Related Work}
+
+Existing gap-filling strategies span a spectrum from simple statistics
+to deep learning.
+Temporal mean and linear interpolation erase day-specific spatial
+structure and fail over multi-day streaks.
+
+Spatial mean imputation is surprisingly robust on block gaps
+(R$^2$$\approx$0.87) but obliterates urban heat island signatures and
+elevation gradients.
+Ridge regression leverages spatial and temporal neighbor features to
+achieve R$^2 > 0.98$ at low random gap rates, yet degrades sharply
+when spatial block gaps remove neighboring pixels
+simultaneously~\cite{yu2021,yao2021}.
+Random-forest-based reconstructions improve over linear models by
+incorporating auxiliary surface variables, but remain pixelwise and do not exploit temporal
+recurrence~\cite{yao2021}.
+
+Convolutional LSTM (ConvLSTM) networks~\cite{shi2015} jointly encode
+spatial structure through convolution and temporal dependencies
+through recurrent gating, making them architecturally well-suited to
+spatio-temporal reconstruction.
+Recent deep-learning approaches for MODIS LST have demonstrated
+improvements over classical baselines~\cite{lu2021,kartal2022,li2022},
+but most rely on Graphics Processing Unit (GPU) training, do not integrate multiple auxiliary
+geophysical features, and have not been evaluated over Indian urban
+regions where monsoonal cloud regimes produce extreme gap densities.
+
+\subsection{Contributions}
+
+This work makes three contributions:
+(1) a CPU-trainable ConvLSTM architecture with residual connections,
+batch normalization, and a masked Mean Squared Error (MSE) + Structural Similarity 
+Index Measure (SSIM) loss~\cite{wang2004} that integrates 
+four auxiliary geophysical features: Normalized Difference 
+Vegetation Index (NDVI), Normalized Difference Built-up 
+Index (NDBI), Digital Elevation Model (DEM), and 
+Day-of-Year (DOY);
+(2) a four-type curriculum gap-injection strategy~\cite{bengio2009}
+that progressively exposes the model to random, block, streak, and
+full-scene gaps at increasing densities;
+and (3) rigorous evaluation on a completely held-out 2017 real-gap
+dataset (47.3\% natural gaps) benchmarked against four classical
+baselines, establishing a new performance reference over the
+Hyderabad region.
+
+% -------------------
+\section{Data and Study Area}
+% -------------------
+
+% --- REPLACE the entire figure block with this ---
+
+\begin{figure}[t]
+\centering
+
+% --- panel (a): GIS study area map ---
+\begin{subfigure}{\columnwidth}
+    \centering
+    \includegraphics[
+        width=0.8\columnwidth,
+        keepaspectratio
+    ]{Fig.1.jpg}
+    
+    \caption{Study area map.}
+    \label{fig:map}
+\end{subfigure}
+
+\caption{
+Study area showing the 1$^\circ \times 1^\circ$ bounding box
+(red outline) centred on Hyderabad, Telangana, India.
+Insets indicate the location within Telangana state and India.
+}
+\label{fig:study_area}
+
+\end{figure}
+
+
+\begin{figure}[t]
+\centering
+
+% --- panel (a): LST frame ---
+\begin{subfigure}{\columnwidth}
+    \centering
+    \includegraphics[
+        width=\columnwidth,
+        keepaspectratio
+    ]{MODIS_LST_Figure (1).jpg}
+    \caption{}
+    \label{fig:lstframe}
+\end{subfigure}
+
+\vspace{2mm}
+
+% --- panel (b): missing pixel mask ---
+\begin{subfigure}{\columnwidth}
+    \centering
+    \includegraphics[
+        width=\columnwidth,
+        keepaspectratio
+    ]{MODIS_MissingPixels_Figure (1).jpg}
+    \caption{}
+    \label{fig:misspixel}
+\end{subfigure}
+
+\caption{
+Representative MODIS LST data characteristics over
+the study area. (a) Available land surface temperature pixels
+rendered as a thermal colour map (32--44$^\circ$C).
+(b) Corresponding binary missing-pixel mask: black indicates
+cloud-contaminated or invalid observations, white indicates
+valid retrievals.
+}
+\label{fig:lstmask}
+
+\end{figure}
+
+\subsection{Study Region and Dataset}
+
+The study area is a 1$^\circ$$\times$1$^\circ$ bounding box centred
+on Hyderabad, India (77.986$^\circ$E--78.986$^\circ$E,
+16.885$^\circ$N--17.885$^\circ$N), corresponding to a spatial grid of
+109$\times$114 pixels at 1\,km resolution (EPSG:32644; Fig.~\ref{fig:study_area}).
+Daily LST from MOD11A1.061~\cite{wan2021} (Terra overpass
+$\approx$10:30 IST) was obtained via Google Earth Engine for
+2001--2020, yielding 9{,}131 daily frames with LST in the range
+5.9--68.7$^\circ$C and a global mean of $\approx$36.5$^\circ$C.
+Quality-controlled invalid pixels were encoded as Not a Number (NaN).
+Figures~\ref{fig:lstframe} and~\ref{fig:misspixel} illustrate a representative LST frame
+alongside the corresponding missing-pixel mask for 4 June 2020,
+demonstrating the spatial extent and clustering of cloud-contaminated
+pixels that motivate the proposed reconstruction approach.
+
+Auxiliary feature layers used as additional input channels are:
+NDVI (MOD13Q1~\cite{mod13q1}, 250\,m resampled to 1\,km
+via block averaging),
+NDBI (derived from MCD43A4~\cite{mcd43a4} SWIR/NIR
+bands)~\cite{li2008}, DEM (SRTMGL1\_003~\cite{srtm},
+30\,m resampled to 1\,km via block averaging), and Day-of-Year (DOY) broadcast as a scalar channel.
+These features encode vegetation cooling, built-up heat retention,
+topographic temperature lapse, and seasonal phase respectively.
+Table~\ref{tab:specs} summarizes the dataset specifications.
+
+\begin{table}[H]
+\small
+\caption{Dataset Specifications}
+\label{tab:specs}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{|l|l|}
+\hline
+\textbf{Component}    & \textbf{Description} \\
+\hline
+Dataset Period        & 2001--2020 (20 years) \\
+Spatial Scale         & 1\,km $\times$ 1\,km pixels \\
+Temporal Scale        & Daily observations \\
+Study Area            & 1$^\circ$$\times$1$^\circ$ centred at Hyderabad \\
+Grid Size             & 109 $\times$ 114 pixels \\
+LST Range             & 5.9--68.7$^\circ$C \\
+Mean Missingness      & 52.3\% (annual mean) \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\subsection{Data Partitioning}
+
+To prevent leakage, the dataset is split into three non-overlapping
+subsets:
+(1) \textit{Spatial Clean} (training) - 1{,}344 days with 0\%
+missing pixels, providing complete ground truth for supervised
+training with synthetic gap injection;
+(2) \textit{Temporal Clean} (validation) - 53 continuous days from
+January--March 2006 with $\leq$25\% missing pixels, used for early
+stopping and hyperparameter selection;
+(3) \textit{Year 2017} (final test) - 365 days with 47.3\% natural
+real-world gaps, held out entirely from training and validation.
+2017 was chosen as it closely matches the
+archive-wide mean missingness (52.3\%), avoiding an atypical test
+year; the archive itself spans 2001--2020, with more recent years
+left to future evaluation.
+
+\subsection{Synthetic Gap Injection}
+
+Four synthetic gap types were applied to the clean training set to
+simulate realistic missingness patterns:
+\textit{Random Pixel} (each pixel independently masked via a
+Bernoulli draw), \textit{Spatial Block} (contiguous 4--8\,px
+rectangular patches), \textit{Temporal Streak} (consecutive 3--8 day
+gaps at random pixel locations), and \textit{Full Scene} (entire
+daily frames removed).
+Each type was applied at 10\%, 25\%, and 50\% rates, progressively
+increased during training following a curriculum
+schedule~\cite{bengio2009}.
+
+% -------------------
+\section{Methodology}
+% -------------------
+
+% ----- FIGURE 2: VERTICAL TikZ ARCHITECTURE -----
+\begin{figure}[!t]
+\centering
+\begin{tikzpicture}[
+    node distance=4.5mm,
+    every node/.style={font=\footnotesize},
+    block/.style={
+        rectangle, rounded corners=2pt,
+        draw=black!60, line width=0.4pt,
+        minimum width=4.8cm, minimum height=0.85cm,
+        align=center, text width=4.6cm
+    },
+    inblk/.style={block, fill=blue!15},
+    convblk/.style={block, fill=cyan!20},
+    normblk/.style={block, fill=gray!15},
+    convoutblk/.style={block, fill=orange!25},
+    resblk/.style={block, fill=green!20},
+    outblk/.style={block, fill=green!35},
+    arrow/.style={-Latex, line width=0.5pt}
+]
+
+\node[inblk] (input) {%
+    \textbf{Input}\\
+    \scriptsize $T \times H \times W \times 6$ \\
+    \scriptsize (LST + Mask + NDVI + NDBI + DEM + DOY)};
+
+\node[convblk, below=of input] (conv1) {%
+    \textbf{ConvLSTM2D-1}\\
+    \scriptsize 32 filters, $3{\times}3$, return\_sequences=True};
+
+\node[normblk, below=of conv1] (bn1) {%
+    BatchNorm + Dropout(0.15)};
+
+\node[convblk, below=of bn1] (conv2) {%
+    \textbf{ConvLSTM2D-2}\\
+    \scriptsize 16 filters, $3{\times}3$, return\_sequences=False};
+
+\node[normblk, below=of conv2] (bn2) {%
+    BatchNorm + Dropout(0.10)};
+
+\node[convoutblk, below=of bn2] (c2d) {%
+    \textbf{Conv2D ($1{\times}1$)}\\
+    \scriptsize 1 filter, linear activation};
+
+\node[resblk, below=of c2d] (res) {%
+    \textbf{Residual Add}\\
+    \scriptsize Last input frame + Conv2D output};
+
+\node[outblk, below=of res] (output) {%
+    \textbf{Output}: Filled LST\\
+    \scriptsize $H \times W \times 1$};
+
+\draw[arrow] (input) -- (conv1);
+\draw[arrow] (conv1) -- (bn1);
+\draw[arrow] (bn1) -- (conv2);
+\draw[arrow] (conv2) -- (bn2);
+\draw[arrow] (bn2) -- (c2d);
+\draw[arrow] (c2d) -- (res);
+\draw[arrow] (res) -- (output);
+
+% Skip connection from input to residual add (right side)
+\draw[arrow, dashed, line width=0.5pt]
+    (input.east) -- ++(0.45,0)
+    |- node[right, midway, font=\scriptsize, xshift=2pt]
+        {\rotatebox{90}{skip connection}}
+    (res.east);
+
+\end{tikzpicture}
+\caption{Enhanced ConvLSTM architecture. The model accepts a sequence
+of $T$ frames with 6 channels and outputs a single reconstructed LST
+map. A residual skip connection (dashed) adds the last observed
+input frame to the Conv2D output, preserving spatial structure.}
+\label{fig:architecture}
+\end{figure}
+% ---------------------
+
+\subsection{Model Architecture}
+
+The proposed model is a two-layer ConvLSTM~\cite{shi2015} encoder
+followed by a Conv2D reconstruction head, as shown in
+Fig.~\ref{fig:architecture}.
+Each input timestep carries six channels: masked LST, validity mask,
+NDVI, NDBI, DEM, and DOY.
+The mask channel explicitly identifies pixels requiring
+reconstruction, allowing the network to discriminate between observed
+and missing locations.
+The first ConvLSTM layer (32 filters, $3{\times}3$ kernel) returns the
+full output sequence; the second (16 filters) returns only the final
+hidden state, yielding a spatial feature map summarising the entire
+temporal context.
+A $1{\times}1$ Conv2D head projects this map to a single LST channel.
+A residual skip connection then adds the most recent observed input
+frame to the Conv2D output, preserving spatial structure and
+accelerating gradient flow.
+Batch normalization after each ConvLSTM layer prevents internal
+covariate shift, and dropout (0.10--0.15) reduces overfitting on the
+limited number of clean training days.
+The total parameter count is $\approx$195K, enabling end-to-end
+training on a CPU.
+
+\subsection{Loss Function}
+
+A masked loss restricts gradient flow exclusively to synthetically
+injected gap pixels, preventing the network from learning the trivial
+identity mapping on observed locations:
+\begin{equation}
+\mathcal{L} = \frac{1}{|\mathcal{M}|}
+  \sum_{(i,j)\in\mathcal{M}} \!\bigl(\hat{y}_{ij} - y_{ij}\bigr)^2
+  \;+\; \lambda\,\mathcal{L}_{\text{SSIM}},
+\label{eq:loss}
+\end{equation}
+where $\mathcal{M}$ is the set of injected gap pixels, $\hat{y}_{ij}$
+and $y_{ij}$ are predicted and ground-truth LST values, and
+$\mathcal{L}_{\text{SSIM}}$ is the differentiable Structural
+Similarity Index Measure loss~\cite{wang2004} weighted by
+$\lambda{=}0.2$.
+The SSIM term penalizes perceptual spatial degradation, preserving
+urban heat island signatures and elevation-driven gradients that
+pixel-wise MSE alone tends to smooth.
+
+\subsection{Training Strategy}
+
+Overlapping 32$\times$32 patches were extracted from each clean
+training frame with stride 16, with augmentation by horizontal and
+vertical flips and mild Gaussian noise.
+Up to 400 days were sampled per training run to manage CPU memory.
+Sequence lengths of 10, 11, and 12 timesteps were
+evaluated on the validation set, capturing multi-day thermal inertia
+and diurnal cycles; the best-performing length is used for all
+reported results.
+
+Curriculum learning~\cite{bengio2009} progressively increased gap
+difficulty across epochs: epochs 1--8 used a 10\% gap rate, epochs
+9--16 used 25\%, and epochs 17--25 used 30--50\%.
+Full-scene and spatial-block gap types were introduced only from
+epoch 10 onward, after the model had stabilised on simpler random
+and streak patterns.
+Optimisation used Adam with initial learning rate $10^{-3}$, with
+ReduceLROnPlateau (factor=0.5, patience=3 epochs) and early stopping
+(patience=5 on validation loss).
+
+% -------------------
+\section{Results and Discussion}
+% -------------------
+
+% ----- FIGURE 3: reconstruction sample -----
+
+% ---------------------
+
+\subsection{Baseline Comparison}
+
+Four classical gap-filling baselines were evaluated across all gap
+strategies and rates: Temporal Mean (per-pixel multi-year average),
+Spatial Mean (per-day frame mean), Linear Interpolation (along
+temporal axis), and Ridge Regression (with 8 spatial + 2 temporal
+neighbor features).
+Table~\ref{tab:baseline} summarizes the best-performing method for
+each gap scenario, and Fig.~\ref{fig:rmse} visualizes the RMSE
+comparison between the best baseline and ConvLSTM across all
+evaluated gap types and rates.
+Ridge dominated at low random rates (R$^2 = 0.989$ at 10\%) but
+degraded sharply for full-scene gaps (RMSE = 2.09$^\circ$C), where
+neighbor-based features collapse.
+Temporal Mean produced R$^2 < 0$ on streak gaps, performing worse
+than a constant prediction.
+Spatial Mean was unexpectedly robust on block gaps but destroyed
+spatial gradients essential to urban thermal analysis.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\columnwidth]{Comp.jpeg}
+\caption{RMSE comparison between best classical baseline and
+ConvLSTM across all gap types and rates ($^\circ$C).
+ConvLSTM outperforms all baselines in every evaluated scenario.}
+\label{fig:rmse}
+\end{figure}
+
+\begin{table}[H]
+\small
+\caption{Best Classical Baseline per Gap Scenario}
+\label{tab:baseline}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{|l|c|l|c|c|}
+\hline
+\textbf{Gap Type} & \textbf{Rate} & \textbf{Best Method} & \textbf{RMSE} & \textbf{R$^2$} \\
+\hline
+Random Pixel  & 25\% & Ridge        & 0.706 & 0.979 \\
+Spatial Block & 25\% & Spatial Mean & 1.769 & 0.866 \\
+Temp. Streak  & 25\% & Ridge        & 1.001 & 0.958 \\
+Full Scene    & 24\% & Ridge        & 2.092 & 0.822 \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\subsection{ConvLSTM Performance}
+
+Table~\ref{tab:results} presents ConvLSTM results across the same
+scenarios.
+On the held-out 2017 real-gap test the model achieved RMSE =
+1.51$^\circ$C and R$^2$ = 0.921, a 35.7\% RMSE improvement over the
+best classical baseline (Ridge, RMSE = 2.35$^\circ$C on this
+dataset).
+Since naturally-missing pixels have no ground
+truth, these metrics are computed via synthetic re-masking: pixels
+that were actually observed in 2017 are additionally masked and
+compared against their known true values, while naturally-missing
+pixels are reconstructed but excluded from scoring.
+On the synthetic artificial-gap evaluations, RMSE degraded gracefully
+from 0.62$^\circ$C at 25\% random pixel gaps to 1.74$^\circ$C on
+full-scene 24\% gaps, with no catastrophic failure mode at any
+density.
+A qualitative reconstruction showed that spatial gradients including the
+urban-core thermal signature and surrounding cooler vegetated zones
+are preserved even in heavily-masked regions.
+
+\begin{table}[H]
+\small
+\caption{ConvLSTM Results across Test Scenarios}
+\label{tab:results}
+\begin{center}
+\renewcommand{\arraystretch}{1.15}
+\begin{tabular}{|l|c|c|c|c|}
+\hline
+\textbf{Scenario} & \textbf{RMSE} & \textbf{R$^2$} & \textbf{SSIM} & \textbf{Pearson $r$} \\
+\hline
+Random 25\%        & 0.62 & 0.975 & -   & 0.987 \\
+Streak 25\%        & 0.89 & 0.969 & -   & 0.985 \\
+Full Scene 24\%    & 1.74 & 0.891 & -   & 0.944 \\
+\textbf{2017 Real} & \textbf{1.51} & \textbf{0.921} & \textbf{0.912} & \textbf{0.960} \\
+\hline
+\end{tabular}
+\end{center}
+\end{table}
+
+\subsection{Analysis}
+
+\textbf{Temporal streak advantage.}
+The largest relative gain over baselines occurred on temporal streak
+gaps (+11.1\% RMSE reduction), where recurrent memory is most
+valuable.
+The ConvLSTM hidden state propagates thermal context from cloud-free
+days across consecutive missing timesteps, a capability absent in all
+classical baselines, which treat each timestep independently or rely
+on simple linear interpolation.
+
+\textbf{No single classical baseline generalizes.}
+The best classical method differs by gap type
+(Table~\ref{tab:baseline}): Ridge wins on random, streak, and
+full-scene gaps but fails on blocks, while Spatial Mean wins on
+blocks but destroys spatial gradients elsewhere.
+ConvLSTM remains competitive on random, streak, and
+full-scene gaps within a single model, rather than switching methods
+per scenario, with its largest gain (35.7\%) on the 2017 real-gap
+test, where gaps are a heterogeneous mixture - the setting
+operational deployment actually faces.
+
+\textbf{Full-scene reconstruction.}
+Full-scene reconstruction (RMSE = 1.74$^\circ$C) remained the hardest
+scenario because no spatial neighbors are available within the gap.
+Even so, the model outperformed Ridge by 16.7\% by drawing on
+multi-day temporal context and auxiliary channels (DEM, NDVI) that
+remain available even when LST is fully missing.
+
+\textbf{Spatial and temporal coherence.}
+Pearson $r$ exceeded 0.94 at all tested gap
+densities (reaching 0.960 on the 2017 real-gap test, Table~\ref{tab:results}),
+confirming reliable tracking of seasonal LST arcs without temporal drift.
+SSIM reached 0.912 on the 2017 real-gap test
+(Table~\ref{tab:results}), indicating that spatial
+structure - including urban heat-island signatures over Gachibowli,
+Uppal, and Serilingampalle - was preserved in reconstructed frames.
+
+\textbf{Novelty and practical significance.}
+Beyond raw accuracy, ConvLSTM's novelty rests on three properties no
+classical baseline offers together: it fuses four auxiliary
+geophysical layers (NDVI, NDBI, DEM, DOY) that stay informative even
+when LST is fully missing, enabling full-scene reconstruction where
+neighbor-based methods have no valid input pixels at all; it
+generalizes across gap type and rate within a single
+$\approx$195K-parameter, CPU-trainable model, removing the need to
+pre-select or switch methods per observed gap pattern; and it is
+validated on genuine 2017 real-world gaps rather than synthetic gaps
+alone, the setting closest to actual operational deployment.
+
+\textbf{Limitations.}
+ConvLSTM R$^2$ is marginally lower than Ridge at very low random
+pixel rates ($\leq$10\%), where sparse uncorrelated gaps favor local
+neighbor regression.
+This trade-off is acceptable given ConvLSTM's decisive advantage in
+structured, streak, and real-world gap patterns.
+Training is also restricted to clean days ($\approx$15\% of the
+archive); self-supervised strategies could expand this further.
+
+% -------------------
+\section{Conclusion}
+% -------------------
+
+This paper presented an enhanced ConvLSTM for MODIS LST gap filling
+over Hyderabad that jointly exploits spatial convolution, temporal
+recurrence, and four auxiliary geophysical features (NDVI, NDBI, DEM,
+DOY) to reconstruct missing land surface temperatures across diverse
+gap patterns.
+A masked MSE + SSIM loss and a four-type curriculum gap-injection
+strategy together yield strong reconstruction quality without
+specialised hardware.
+On the completely held-out 2017 real-gap dataset the model achieved
+R$^2$ = 0.921, RMSE = 1.51$^\circ$C, and Pearson $r$ = 0.960 while
+remaining trainable on CPU with $\approx$195K parameters - a 35.7\%
+RMSE improvement over the best classical baseline.
+Unlike classical baselines, whose best method
+varies by gap type with none generalizing across all patterns,
+ConvLSTM sustains strong performance across synthetic and
+real-world gaps within a single lightweight model, supporting its
+viability for operational gap filling where gap patterns are
+unknown in advance.
+Future directions include attention-gated temporal frame selection,
+multi-scale UNet-ConvLSTM hybrids, transfer learning across MODIS
+sensor bands, and extension to nighttime LST for UHI applications.
+
+% -------------------
+\section*{Acknowledgment}
+The authors gratefully acknowledge the National Aeronautics 
+and Space Administration (NASA) and the United States 
+Geological Survey (USGS) for providing the MODIS Land 
+Surface Temperature data (MOD11A1.061) through the 
+NASA Goddard Earth Sciences Data and Information 
+Services Center (GES DISC) and the LP DAAC. The authors 
+also thank the Department of Civil Engineering, IIT 
+Hyderabad, for computational resources and support.
+
+% -------------------
+\begin{thebibliography}{00}
+% -------------------
+
+\bibitem{wan2021}
+Z.~Wan, S.~Hook, and G.~Hulley,
+``MODIS/Terra Land Surface Temperature/Emissivity Daily L3 Global
+1\,km SIN Grid V061,''
+NASA EOSDIS Land Processes DAAC, 2021,
+doi: 10.5067/MODIS/MOD11A1.061.
+
+\bibitem{vinay2022}
+K.~V.~Vinay \textit{et al.},
+``Urbanization and land surface temperature changes over Hyderabad,
+a semi-arid mega city in India,''
+\textit{Remote Sensing Applications: Society and Environment},
+vol.~28, p.~100858, 2022.
+
+\bibitem{yu2021}
+W.~Yu, J.~Tan, M.~Ma, X.~Li, X.~She, and Z.~Song,
+``A robust method for filling the gaps in MODIS and VIIRS land
+surface temperature data,''
+\textit{IEEE Trans. Geosci. Remote Sens.},
+vol.~59, no.~12, pp.~10738--10754, Dec.~2021.
+
+\bibitem{yao2021}
+X.~Yao, W.~Zhao, M.~Ma, and K.~He,
+``Gap-free LST generation for MODIS/Terra LST product using a
+random forest-based reconstruction method,''
+\textit{Remote Sens.}, vol.~13, no.~14, p.~2828, 2021.
+
+\bibitem{shi2015}
+X.~Shi, Z.~Chen, H.~Wang, D.-Y.~Yeung, W.-K.~Wong, and W.-C.~Woo,
+``Convolutional LSTM network: A machine learning approach for
+precipitation nowcasting,''
+in \textit{Proc. Adv. Neural Inf. Process. Syst. (NeurIPS)},
+vol.~28, pp.~802--810, 2015.
+
+\bibitem{lu2021}
+L.~Lu, Y.~Weng, and W.~Guo,
+``Spatiotemporal gap filling of MODIS daytime land surface
+temperature using a new deep learning approach,''
+\textit{Int. J. Appl. Earth Obs. Geoinf.},
+vol.~104, p.~102543, 2021.
+
+\bibitem{kartal2022}
+S.~Kartal and A.~Sekertekin,
+``Prediction of MODIS land surface temperature using new hybrid
+models based on spatial interpolation techniques and deep learning
+models,''
+\textit{Environ. Sci. Pollut. Res.}, vol.~29, pp.~37601--37620,
+2022.
+
+\bibitem{li2022}
+Y.~Li \textit{et al.},
+``Gap-filling and missing information recovery for time series of
+MODIS data using deep learning-based methods,''
+\textit{Remote Sens.}, vol.~14, no.~19, p.~4692, 2022.
+
+\bibitem{wang2004}
+Z.~Wang, A.~C.~Bovik, H.~R.~Sheikh, and E.~P.~Simoncelli,
+``Image quality assessment: From error visibility to structural
+similarity,''
+\textit{IEEE Trans. Image Process.},
+vol.~13, no.~4, pp.~600--612, Apr.~2004.
+
+\bibitem{bengio2009}
+Y.~Bengio, J.~Louradour, R.~Collobert, and J.~Weston,
+``Curriculum learning,''
+in \textit{Proc. 26th Int. Conf. Mach. Learn. (ICML)},
+pp.~41--48, 2009.
+
+\bibitem{li2008}
+H.~Li and Q.~Liu,
+``Comparison of NDBI and NDVI as indicators of surface urban heat
+island effect in MODIS imagery,''
+in \textit{Proc. SPIE}, vol.~7285, p.~728503, 2008.
+
+\bibitem{mod13q1}
+Y.~H.~Kerr \textit{et al.},
+``MODIS/Terra Vegetation Indices 16-Day L3 Global 250m SIN 
+Grid V061,'' NASA EOSDIS Land Processes DAAC, 2021,
+doi: 10.5067/MODIS/MOD13Q1.061.
+
+\bibitem{mcd43a4}
+D.~Schaaf and Z.~Wang,
+``MODIS/Terra+Aqua BRDF/Albedo Nadir BRDF Adjusted Ref 
+Daily L3 Global 500m SIN Grid V061,'' NASA EOSDIS Land 
+Processes DAAC, 2021,
+doi: 10.5067/MODIS/MCD43A4.061.
+
+\bibitem{srtm}
+T.~G.~Farr \textit{et al.},
+``The Shuttle Radar Topography Mission,''
+\textit{Rev. Geophys.}, vol.~45, no.~2, 2007,
+doi: 10.1029/2005RG000183.
+
+\end{thebibliography}
+
+\end{document}

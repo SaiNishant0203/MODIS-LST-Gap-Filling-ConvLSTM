@@ -1,0 +1,182 @@
+﻿{
+    "Cap fig4":  {
+                     "h":  69.58,
+                     "len":  129
+                 },
+    "Model text":  {
+                       "h":  430.56,
+                       "len":  373
+                   },
+    "Curriculum step 2":  {
+                              "h":  95.65504,
+                              "len":  40
+                          },
+    "H Lit":  {
+                  "h":  47.83,
+                  "len":  21
+              },
+    "Cap fig2":  {
+                     "h":  69.58,
+                     "len":  81
+                 },
+    "Loss text":  {
+                      "h":  36.96,
+                      "len":  67
+                  },
+    "Findings text":  {
+                          "h":  282.72,
+                          "len":  536
+                      },
+    "H Refs":  {
+                   "h":  47.83,
+                   "len":  10
+               },
+    "Gaps text":  {
+                      "h":  73.92,
+                      "len":  162
+                  },
+    "Conclusion text":  {
+                            "h":  274.72,
+                            "len":  384
+                        },
+    "Cap fig3":  {
+                     "h":  34.79,
+                     "len":  53
+                 },
+    "H2 Gaps":  {
+                    "h":  43.49,
+                    "len":  21
+                },
+    "H Intro":  {
+                    "h":  47.83,
+                    "len":  15
+                },
+    "Arch block 6":  {
+                         "h":  58.98,
+                         "len":  32
+                     },
+    "H Results":  {
+                      "h":  47.83,
+                      "len":  23
+                  },
+    "Lit text":  {
+                     "h":  245.76,
+                     "len":  433
+                 },
+    "Arch block 1":  {
+                         "h":  87.51504,
+                         "len":  53
+                     },
+    "Curriculum step 3":  {
+                              "h":  95.65504,
+                              "len":  39
+                          },
+    "Intro text":  {
+                       "h":  231.76,
+                       "len":  421
+                   },
+    "Equation number":  {
+                            "h":  36.96,
+                            "len":  3
+                        },
+    "H2 Missing":  {
+                       "h":  43.49,
+                       "len":  23
+                   },
+    "Cap table1":  {
+                       "h":  34.79,
+                       "len":  50
+                   },
+    "Problem text":  {
+                         "h":  110.88,
+                         "len":  182
+                     },
+    "H2 Train":  {
+                     "h":  43.49,
+                     "len":  11
+                 },
+    "Missing text":  {
+                         "h":  36.96,
+                         "len":  79
+                     },
+    "Cap fig1":  {
+                     "h":  69.58,
+                     "len":  55
+                 },
+    "Skip label":  {
+                       "h":  155,
+                       "len":  15
+                   },
+    "Cap fig6":  {
+                     "h":  34.79,
+                     "len":  69
+                 },
+    "References A":  {
+                         "h":  160.225037,
+                         "len":  195
+                     },
+    "Acknowledgement":  {
+                            "h":  30.44504,
+                            "len":  83
+                        },
+    "Curriculum step 1":  {
+                              "h":  95.65504,
+                              "len":  34
+                          },
+    "H Method":  {
+                     "h":  47.83,
+                     "len":  15
+                 },
+    "Cap fig7":  {
+                     "h":  34.79,
+                     "len":  79
+                 },
+    "References B":  {
+                         "h":  160.225037,
+                         "len":  192
+                     },
+    "Curriculum text":  {
+                            "h":  36.96,
+                            "len":  61
+                        },
+    "Split text":  {
+                       "h":  110.88,
+                       "len":  230
+                   },
+    "Arch block 4":  {
+                         "h":  58.98,
+                         "len":  31
+                     },
+    "H2 Model":  {
+                     "h":  43.49,
+                     "len":  8
+                 },
+    "Arch block 2":  {
+                         "h":  87.51504,
+                         "len":  66
+                     },
+    "H Concl":  {
+                    "h":  47.83,
+                    "len":  29
+                },
+    "Arch block 5":  {
+                         "h":  58.98,
+                         "len":  43
+                     },
+    "Cap fig5":  {
+                     "h":  34.79,
+                     "len":  30
+                 },
+    "Arch block 3":  {
+                         "h":  87.51504,
+                         "len":  66
+                     },
+    "H2 Data":  {
+                    "h":  43.49,
+                    "len":  7
+                },
+    "H Problem":  {
+                      "h":  47.83,
+                      "len":  22
+                  }
+}

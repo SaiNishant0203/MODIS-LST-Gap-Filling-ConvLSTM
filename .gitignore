@@ -1,0 +1,16 @@
+# raw and derived data (hundreds of MB) - see README "Data"
+data/
+*.tif
+*.npy
+*.npz
+!results/*.npz
+# python
+__pycache__/
+*.pyc
+.venv/
+# logs
+runs_*.log
+runs/*/log.txt
+# office temp files
+~$*
+*.tmp

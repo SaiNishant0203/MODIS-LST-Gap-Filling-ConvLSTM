@@ -1,0 +1,11 @@
+numpy>=2.0
+scipy>=1.13
+rasterio>=1.4
+scikit-learn>=1.5
+scikit-image>=0.24
+matplotlib>=3.9
+pyshp>=2.3
+torch>=2.7          # CUDA build, e.g. --index-url https://download.pytorch.org/whl/cu128
+# poster build (Windows, PowerPoint for rendering):
+python-pptx>=1.0
+pillow>=10
